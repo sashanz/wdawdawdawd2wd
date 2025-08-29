@@ -1,0 +1,1362 @@
+
+local library = loadstring(game:HttpGet('https://raw.githubusercontent.com/Kompotas/ActualLirp/refs/heads/main/Libary'))()
+local window = library.new('SeaByte.dev', 'CfgPath')
+local shotgunTab = window.new_tab('http://www.roblox.com/asset/?id=15178561786')
+local otherTab = window.new_tab('http://www.roblox.com/asset/?id=13321848320')
+local pisun = window.new_tab('http://www.roblox.com/asset/?id=7347408509')
+local section = otherTab.new_section('Visual')
+local worldColorSector = section.new_sector('World', 'Left')
+local cameraSector = section.new_sector('Visual', 'Right')
+local tracerSector = section.new_sector('Tracers', 'Left')
+local antiAimSection = pisun.new_section('AntiAim|Fov Camera')
+local aaSectorSettings2 = antiAimSection.new_sector('Sound|World', 'Right')
+local aaSectorBasic = antiAimSection.new_sector('Player', ' Right')
+local shotgunSection = shotgunTab.new_section('Main')
+local sector1 = shotgunSection.new_sector('Silent', 'Left')
+local aimbotSector = shotgunSection.new_sector('Aimbot', 'Right')
+
+local silentAimEnabled = false
+local editedPlayers = {}
+local Players = game:GetService("Players")
+local plr = Players.LocalPlayer
+local function resetAllChanges()
+    for playerName, partsData in pairs(editedPlayers) do
+        local player = Players:FindFirstChild(playerName)
+        if player and player.Character then
+            for partName, originalData in pairs(partsData) do
+                local part = player.Character:FindFirstChild(partName)
+                if part then
+                    part.Size = originalData.Size
+                    part.Transparency = originalData.Transparency
+                    part.CanCollide = originalData.CanCollide
+                end
+            end
+        end
+    end
+    editedPlayers = {}
+end
+local silentAimToggle = sector1.element('Toggle', 'Silent Aim', false, function(v)
+    silentAimEnabled = v.Toggle
+    print("Silent Aim:", silentAimEnabled)
+    if not silentAimEnabled then
+        resetAllChanges()
+    end
+end)
+local function editPart(player, partName, newSize)
+    local part = player.Character and player.Character:FindFirstChild(partName)
+    if part then
+        editedPlayers[player.Name] = editedPlayers[player.Name] or {}
+        if not editedPlayers[player.Name][partName] then
+            editedPlayers[player.Name][partName] = {
+                Size = part.Size,
+                Transparency = part.Transparency,
+                CanCollide = part.CanCollide
+            }
+        end
+        part.CanCollide = false
+        part.Transparency = 1 -- 10 будет не видно, лучше 1
+        part.Size = newSize
+    end
+end
+coroutine.wrap(function()
+    while true do
+        wait(1)
+        if silentAimEnabled then
+            for _, v in pairs(Players:GetPlayers()) do
+                if v ~= plr and v.Character and v.Character:FindFirstChild("Humanoid") and v.Character.Humanoid.Health > 0 then
+                    editPart(v, "RightUpperLeg", Vector3.new(13,13,13))
+                    editPart(v, "LeftUpperLeg", Vector3.new(13,13,13))
+                    editPart(v, "HeadHB", Vector3.new(20,20,20))
+                    editPart(v, "HumanoidRootPart", Vector3.new(13,13,13))
+                elseif editedPlayers[v.Name] then
+                    -- Если игрок мёртв или нет персонажа, восстанавливаем его части
+                    for partName, originalData in pairs(editedPlayers[v.Name]) do
+                        local part = v.Character and v.Character:FindFirstChild(partName)
+                        if part then
+                            part.Size = originalData.Size
+                            part.Transparency = originalData.Transparency
+                            part.CanCollide = originalData.CanCollide
+                        end
+                    end
+                    editedPlayers[v.Name] = nil
+                end
+            end
+        else
+            resetAllChanges()
+        end
+    end
+end)()
+local function onCharacterAdded(character)
+    local humanoid = character:WaitForChild("Humanoid")
+    humanoid.Died:Connect(function()
+        -- При смерти локального игрока Silent Aim не выключаем, можно добавить логику, если нужно
+        print("You died, but Silent Aim stays ON")
+    end)
+end
+plr.CharacterAdded:Connect(onCharacterAdded)
+if plr.Character then
+    onCharacterAdded(plr.Character)
+end
+local aimbotToggle = aimbotSector.element('Toggle', 'Aimbot', false, function(v)
+    if v.Toggle then
+        local teamCheck = false
+        local fov = 150
+        local smoothing = 1
+        local RunService = game:GetService("RunService")
+        local UserInputService = game:GetService("UserInputService")
+        local Players = game:GetService("Players")
+        local Camera = workspace.CurrentCamera
+        getgenv()._AIMBOT_RUNNING = true
+        getgenv().aimbotLoop = RunService.RenderStepped:Connect(function()
+            if not getgenv()._AIMBOT_RUNNING then return end
+            local pressed = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2)
+            local localPlayer = Players.LocalPlayer
+            local character = localPlayer.Character
+            if pressed and character then
+                local function getClosest(cframe)
+                    local ray = Ray.new(cframe.Position, cframe.LookVector).Unit
+                    local target, mag = nil, math.huge
+                    for _, v in pairs(Players:GetPlayers()) do
+                        if v ~= localPlayer and v.Character and v.Character:FindFirstChild("Head") and v.Character:FindFirstChild("Humanoid") and v.Character:FindFirstChild("HumanoidRootPart") then
+                            if not teamCheck or v.Team ~= localPlayer.Team then
+                                local magBuf = (v.Character.Head.Position - ray:ClosestPoint(v.Character.Head.Position)).Magnitude
+                                if magBuf < mag then
+                                    mag = magBuf
+                                    target = v
+                                end
+                            end
+                        end
+                    end
+                    return target
+                end
+                local curTar = getClosest(Camera.CFrame)
+                if curTar then
+                    local ssHeadPoint = Camera:WorldToScreenPoint(curTar.Character.Head.Position)
+                    local center = Camera.ViewportSize / 2
+                    local screenPos = Vector2.new(ssHeadPoint.X, ssHeadPoint.Y)
+
+                    if (screenPos - center).Magnitude < fov then
+                        Camera.CFrame = Camera.CFrame:Lerp(CFrame.new(Camera.CFrame.Position, curTar.Character.Head.Position), smoothing)
+                    end
+                end
+            end
+        end)
+    else
+        getgenv()._AIMBOT_RUNNING = false
+        if getgenv().aimbotLoop then
+            getgenv().aimbotLoop:Disconnect()
+        end
+    end
+end)
+game:GetService("RunService").RenderStepped:Connect(function()
+    if not playerTracerEnabled then return end
+    local camera = workspace.CurrentCamera
+    local localPlayer = game.Players.LocalPlayer
+    local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+    for player, line in pairs(tracerLines) do
+        if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local partPos, visible = camera:WorldToViewportPoint(player.Character.HumanoidRootPart.Position)
+            if visible then
+                line.From = center
+                line.To = Vector2.new(partPos.X, partPos.Y)
+                line.Color = playerTracerColor
+                line.Visible = true
+            else
+                line.Visible = false
+            end
+        else
+            line.Visible = false
+        end
+    end
+end)
+
+local RunService = game:GetService("RunService")
+local camera = workspace.CurrentCamera
+
+-- Переменные
+local fovEnabled = false
+local filledEnabled = false
+local fovSize = 150
+local fovColor = Color3.new(1, 1, 1)
+local filledColor = Color3.new(1, 1, 1)
+local filledAlpha = 0.5
+
+-- Создаем Drawing объекты
+local filledCircle = Drawing.new("Circle")
+filledCircle.Visible = false
+filledCircle.Color = filledColor
+filledCircle.Thickness = 1
+filledCircle.NumSides = 128
+filledCircle.Filled = true
+filledCircle.Transparency = filledAlpha
+
+local outlineCircle = Drawing.new("Circle")
+outlineCircle.Visible = false
+outlineCircle.Color = fovColor
+outlineCircle.Thickness = 3
+outlineCircle.NumSides = 128
+outlineCircle.Filled = false
+outlineCircle.Transparency = 1
+
+-- Enable FOV toggle с палитрой для цвета outline
+local fovToggle = sector1.element('Toggle', 'Enable FOV', false, function(v)
+    fovEnabled = v.Toggle
+    outlineCircle.Visible = fovEnabled
+    filledCircle.Visible = fovEnabled and filledEnabled
+end)
+fovToggle:add_color({Color = fovColor}, nil, function(v)
+    fovColor = v.Color
+    outlineCircle.Color = fovColor
+end)
+
+-- Toggle "Filled" с палитрой цвета для заливки
+local filledToggle = sector1.element('Toggle', 'Filled', false, function(v)
+    filledEnabled = v.Toggle
+    if fovEnabled then
+        filledCircle.Visible = filledEnabled
+    else
+        filledCircle.Visible = false
+    end
+end)
+filledToggle:add_color({Color = filledColor}, nil, function(v)
+    filledColor = v.Color
+    filledCircle.Color = filledColor
+end)
+
+-- Слайдер размера FOV
+local fovSlider = sector1.element('Slider', 'FOV Size', {
+    default = {min = 10, max = 300, default = fovSize}
+}, function(v)
+    fovSize = v.Slider
+end)
+
+-- Слайдер прозрачности заливки
+local filledTransparencySlider = sector1.element('Slider', 'Filled Transparency', {
+    default = {min = 0, max = 100, default = filledAlpha * 100}
+}, function(v)
+    filledAlpha = v.Slider / 100
+    filledCircle.Transparency = filledAlpha
+end)
+
+RunService.RenderStepped:Connect(function()
+    if not fovEnabled then
+        outlineCircle.Visible = false
+        filledCircle.Visible = false
+        return
+    end
+
+    local centerX = camera.ViewportSize.X / 2
+    local centerY = camera.ViewportSize.Y / 2
+
+    outlineCircle.Position = Vector2.new(centerX, centerY)
+    outlineCircle.Radius = fovSize
+
+    filledCircle.Position = Vector2.new(centerX, centerY)
+    filledCircle.Radius = fovSize
+end)
+
+
+local BEAM_TEXTURE = "rbxassetid://6060542021"
+local BEAM_LIFETIME = 3
+local BEAM_BASE_WIDTH = 0.35
+local SHOOT_INTERVAL = 0.05 -- интервал между трассами при зажатии (сек)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+local tracerEnabled = false
+local tracerColor = Color3.fromRGB(255, 255, 255) -- стартовый цвет для Pulse (белый)
+local shooting = false -- флаг, зажата ли кнопка
+local tracerEffectType = "None" -- тип эффекта ("None", "Pulse", "Rainbow")
+local tracerToggle = tracerSector.element('Toggle', 'Enable Tracers', false, function(v)
+    tracerEnabled = v.Toggle
+    print("Tracers enabled:", tracerEnabled)
+end)
+tracerToggle:add_color({Color = tracerColor}, nil, function(v)
+    tracerColor = v.Color
+    print("Tracer color changed:", tracerColor)
+end)
+local tracerDropdown = tracerSector.element('Dropdown', 'Select Tracer Effect', {
+    options = {"None", "Pulse", "Rainbow"}
+}, function(v)
+    tracerEffectType = v.Dropdown
+    print("Tracer effect changed:", tracerEffectType)
+end)
+local function randomOffset(maxOffset)
+    return Vector3.new(
+        (math.random() - 0.5) * 2 * maxOffset,
+        (math.random() - 0.5) * 2 * maxOffset,
+        (math.random() - 0.5) * 2 * maxOffset
+    )
+end
+local function getRainbowColor(t)
+    local frequency = 2 -- скорость смены цвета
+    local r = math.floor(math.sin(frequency * t + 0) * 127 + 128)
+    local g = math.floor(math.sin(frequency * t + 2) * 127 + 128)
+    local b = math.floor(math.sin(frequency * t + 4) * 127 + 128)
+    return Color3.fromRGB(r, g, b)
+end
+local function createBeam()
+    if tracerEffectType == "None" then
+        return -- не создаём трассу если выбран None
+    end
+    local char = player.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+    local startPos = hrp.Position
+    local endPos = mouse.Hit.Position
+    if not endPos then return end
+    if tracerEffectType == "Rainbow" then
+        local MAX_OFFSET = 1 -- макс отклонение 1 студия
+        endPos = endPos + randomOffset(MAX_OFFSET)
+    end
+    local part0 = Instance.new("Part")
+    part0.Anchored = true
+    part0.CanCollide = false
+    part0.Transparency = 1
+    part0.Size = Vector3.new(0.1, 0.1, 0.1)
+    part0.CFrame = CFrame.new(startPos)
+    part0.Parent = workspace
+    local part1 = Instance.new("Part")
+    part1.Anchored = true
+    part1.CanCollide = false
+    part1.Transparency = 1
+    part1.Size = Vector3.new(0.1, 0.1, 0.1)
+    part1.CFrame = CFrame.new(endPos)
+    part1.Parent = workspace
+    local att0 = Instance.new("Attachment", part0)
+    local att1 = Instance.new("Attachment", part1)
+    local beam = Instance.new("Beam")
+    beam.Attachment0 = att0
+    beam.Attachment1 = att1
+    beam.Texture = BEAM_TEXTURE
+    beam.TextureLength = 1
+    beam.TextureMode = Enum.TextureMode.Stretch
+    beam.FaceCamera = true
+    beam.LightEmission = 1
+    beam.LightInfluence = 0
+    beam.Transparency = NumberSequence.new(0.1)
+    beam.Width0 = BEAM_BASE_WIDTH * 2
+    beam.Width1 = BEAM_BASE_WIDTH * 2
+    beam.Parent = part0
+    if tracerEffectType == "Pulse" then
+        beam.Color = ColorSequence.new(tracerColor)
+        local pulseTime = 0.4
+        local elapsed = 0
+        local pulseConnection
+        pulseConnection = RunService.RenderStepped:Connect(function(dt)
+            elapsed = elapsed + dt
+            local pulse = 0.25 * math.sin((elapsed / pulseTime) * math.pi * 2)
+            beam.Width0 = (BEAM_BASE_WIDTH * 2) + pulse
+            beam.Width1 = (BEAM_BASE_WIDTH * 2) + pulse
+        end)
+        task.delay(BEAM_LIFETIME, function()
+            pulseConnection:Disconnect()
+            part0:Destroy()
+            part1:Destroy()
+        end)
+    elseif tracerEffectType == "Rainbow" then
+        local startTime = tick()
+        local colorConnection
+        colorConnection = RunService.RenderStepped:Connect(function()
+            local t = tick() - startTime
+            beam.Color = ColorSequence.new(getRainbowColor(t))
+        end)
+        task.delay(BEAM_LIFETIME, function()
+            colorConnection:Disconnect()
+            part0:Destroy()
+            part1:Destroy()
+        end)
+    end
+end
+mouse.Button1Down:Connect(function()
+    if not tracerEnabled then return end
+    shooting = true
+
+    spawn(function()
+        while shooting do
+            createBeam()
+            task.wait(SHOOT_INTERVAL)
+        end
+    end)
+end)
+mouse.Button1Up:Connect(function()
+    shooting = false
+end)
+local worldColorEnabled = false
+local worldColor = Color3.fromRGB(255, 255, 255)
+local function applyWorldColor()
+    local lighting = game:GetService("Lighting")
+    for _, obj in pairs(lighting:GetChildren()) do
+        if obj:IsA("ColorCorrectionEffect") and obj.Name == "WorldTint" then
+            obj:Destroy()
+        end
+    end
+    lighting.Ambient = worldColor
+    lighting.OutdoorAmbient = worldColor
+    lighting.FogColor = worldColor
+    if worldColorEnabled then
+        local cc = Instance.new("ColorCorrectionEffect")
+        cc.Name = "WorldTint"
+        cc.TintColor = worldColor
+        cc.Saturation = 1
+        cc.Contrast = 0.5
+        cc.Parent = lighting
+    end
+end
+local worldColorToggle = worldColorSector.element('Toggle', 'World Colorr', false, function(v)
+    worldColorEnabled = v.Toggle
+    applyWorldColor()
+end)
+worldColorToggle:add_color({Color = worldColor}, nil, function(v)
+    worldColor = v.Color
+    applyWorldColor()
+end)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local localPlayer = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+local espBoxes, nameTexts, hpTexts, hpBars = {}, {}, {}, {}
+
+local scaleMultiplier = 1.5
+
+local boxEnabled, nameEnabled, hpBarEnabled, hpValueEnabled = false, false, false, false
+local hpValueColor = Color3.fromRGB(0, 255, 0)
+
+local function getHPColor(healthPercent)
+	local r = 255 - (healthPercent * 255)
+	local g = healthPercent * 255
+	return Color3.fromRGB(r, g, 0)
+end
+
+local function removeESP(player)
+	if espBoxes[player] then espBoxes[player]:Remove() espBoxes[player] = nil end
+	if nameTexts[player] then nameTexts[player]:Remove() nameTexts[player] = nil end
+	if hpTexts[player] then hpTexts[player]:Remove() hpTexts[player] = nil end
+	if hpBars[player] then
+		hpBars[player].Background:Remove()
+		hpBars[player].Fill:Remove()
+		hpBars[player] = nil
+	end
+end
+
+local function createESP(player)
+	if espBoxes[player] then return end
+
+	local box = Drawing.new("Square")
+	box.Thickness = 1
+	box.Color = Color3.new(1,1,1)
+	box.Filled = false
+	box.Transparency = 1
+	box.Visible = false
+	espBoxes[player] = box
+
+	local name = Drawing.new("Text")
+	name.Center = true
+	name.Outline = true
+	name.Color = Color3.new(1,1,1)
+	name.Size = 16
+	name.Visible = false
+	nameTexts[player] = name
+
+	local hpText = Drawing.new("Text")
+	hpText.Center = true
+	hpText.Outline = true
+	hpText.Color = hpValueColor
+	hpText.Size = 14
+	hpText.Visible = false
+	hpTexts[player] = hpText
+
+	local bar = {
+		Background = Drawing.new("Square"),
+		Fill = Drawing.new("Square")
+	}
+	bar.Background.Filled = false
+	bar.Background.Color = Color3.new(0,0,0)
+	bar.Background.Transparency = 1
+	bar.Background.Visible = false
+
+	bar.Fill.Filled = true
+	bar.Fill.Color = Color3.new(0,1,0)
+	bar.Fill.Transparency = 1
+	bar.Fill.Visible = false
+
+	hpBars[player] = bar
+end
+
+local function setupPlayer(player)
+	if player.Character then
+		createESP(player)
+		local humanoid = player.Character:FindFirstChild("Humanoid")
+		if humanoid then
+			humanoid.Died:Connect(function() removeESP(player) end)
+		end
+	end
+	player.CharacterAdded:Connect(function(character)
+		createESP(player)
+		local humanoid = character:WaitForChild("Humanoid", 5)
+		if humanoid then
+			humanoid.Died:Connect(function() removeESP(player) end)
+		end
+	end)
+	player.CharacterRemoving:Connect(function() removeESP(player) end)
+end
+
+for _, player in ipairs(Players:GetPlayers()) do
+	if player ~= localPlayer then
+		setupPlayer(player)
+	end
+end
+Players.PlayerAdded:Connect(function(player)
+	if player ~= localPlayer then
+		setupPlayer(player)
+	end
+end)
+Players.PlayerRemoving:Connect(removeESP)
+
+RunService.RenderStepped:Connect(function()
+	for player, box in pairs(espBoxes) do
+		local character = player.Character
+		if player ~= localPlayer and character then
+			local hrp = character:FindFirstChild("HumanoidRootPart")
+			local head = character:FindFirstChild("Head")
+			local humanoid = character:FindFirstChild("Humanoid")
+
+			if hrp and head and humanoid and humanoid.Health > 0 then
+				local hrpPos, onScreen = camera:WorldToViewportPoint(hrp.Position)
+				local headPos = camera:WorldToViewportPoint(head.Position + Vector3.new(0, 0.5, 0))
+
+				if onScreen then
+					local height = math.abs(hrpPos.Y - headPos.Y) * 2 * scaleMultiplier
+					local width = height / 1.5
+
+					box.Size = Vector2.new(width, height)
+					box.Position = Vector2.new(hrpPos.X - width / 2, hrpPos.Y - height / 2)
+					box.Visible = boxEnabled
+
+					local name = nameTexts[player]
+					name.Text = player.Name
+					name.Position = Vector2.new(hrpPos.X, hrpPos.Y - height / 2 - 15)
+					name.Visible = nameEnabled
+
+					local hpText = hpTexts[player]
+					if hpValueEnabled then
+						local hp = math.clamp(humanoid.Health, 0, humanoid.MaxHealth)
+						hpText.Text = "HP: " .. math.floor(hp)
+						hpText.Position = Vector2.new(hrpPos.X, hrpPos.Y - height / 2 - 30)
+						hpText.Color = hpValueColor
+						hpText.Visible = true
+					else
+						hpText.Visible = false
+					end
+
+					local bar = hpBars[player]
+					if hpBarEnabled then
+						local x = hrpPos.X - width / 2 - 8
+						local y = hrpPos.Y - height / 2
+
+						local hpPercent = math.clamp(humanoid.Health / humanoid.MaxHealth, 0, 1)
+						local barHeight = height * hpPercent
+						local color = getHPColor(hpPercent)
+
+						bar.Fill.Size = Vector2.new(3, barHeight)
+						bar.Fill.Position = Vector2.new(x + 1, y + (height - barHeight) + 1)
+						bar.Fill.Color = color
+						bar.Fill.Visible = true
+
+						bar.Background.Size = Vector2.new(5, height + 2)
+						bar.Background.Position = Vector2.new(x, y - 1)
+						bar.Background.Visible = true
+					else
+						bar.Fill.Visible = false
+						bar.Background.Visible = false
+					end
+				else
+					box.Visible = false
+					nameTexts[player].Visible = false
+					hpTexts[player].Visible = false
+					local bar = hpBars[player]
+					bar.Fill.Visible = false
+					bar.Background.Visible = false
+				end
+			else
+				box.Visible = false
+				nameTexts[player].Visible = false
+				hpTexts[player].Visible = false
+				local bar = hpBars[player]
+				bar.Fill.Visible = false
+				bar.Background.Visible = false
+			end
+		end
+	end
+end)
+
+cameraSector.element('Toggle', 'EspBox', {default = false}, function(v)
+	boxEnabled = v.Toggle
+	if not boxEnabled then
+		for _, box in pairs(espBoxes) do box.Visible = false end
+	end
+end)
+
+fovToggle:add_color({Color = fovColor}, nil, function(v)
+    fovColor = v.Color
+    outlineCircle.Color = fovColor
+end)
+
+
+cameraSector.element('Toggle', 'Name', {default = false}, function(v)
+	nameEnabled = v.Toggle
+	if not nameEnabled then
+		for _, name in pairs(nameTexts) do name.Visible = false end
+	end
+end)
+
+cameraSector.element('Toggle', 'HpBar', {default = false}, function(v)
+	hpBarEnabled = v.Toggle
+	if not hpBarEnabled then
+		for _, bar in pairs(hpBars) do
+			bar.Fill.Visible = false
+			bar.Background.Visible = false
+		end
+	end
+end)
+
+cameraSector.element('Toggle', 'HpValue', {default = false}, function(v)
+	hpValueEnabled = v.Toggle
+	if not hpValueEnabled then
+		for _, text in pairs(hpTexts) do
+			text.Visible = false
+		end
+	end
+end)
+
+local ArrowSettings = {
+    Enabled = false,
+    ArrowColor = Color3.fromRGB(255, 255, 255),  -- зелёный по умолчанию
+    TextColor = Color3.fromRGB(0, 255, 0),
+    ArrowSize = 15,
+    CircleRadius = 100,
+    MaxDistance = 300
+}
+local arrows = {}
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local function createArrow()
+    local arrow = { lines = {} }
+    for i = 1, 3 do
+        arrow.lines[i] = Drawing.new("Line")
+        arrow.lines[i].Color = ArrowSettings.ArrowColor
+        arrow.lines[i].Thickness = 2
+        arrow.lines[i].Visible = false
+    end
+    arrow.label = Drawing.new("Text")
+    arrow.label.Color = ArrowSettings.TextColor
+    arrow.label.Size = 14
+    arrow.label.Center = true
+    arrow.label.Outline = true
+    arrow.label.OutlineColor = Color3.new(0,0,0)
+    arrow.label.Visible = false
+    return arrow
+end
+local function updateArrow(arrow, screenPos, distance)
+    local center = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+    local size = ArrowSettings.ArrowSize
+    local direction = (screenPos - center).Unit
+    local edgePos = center + direction * ArrowSettings.CircleRadius
+    local baseWidth = size * 0.6
+    local points = {
+        edgePos + direction * size,
+        edgePos + Vector2.new(-direction.Y, direction.X) * baseWidth - direction * (size * 0.3),
+        edgePos + Vector2.new(direction.Y, -direction.X) * baseWidth - direction * (size * 0.3)
+    }
+    for i = 1, 3 do
+        arrow.lines[i].From = points[i]
+        arrow.lines[i].To = points[i%3+1]
+        arrow.lines[i].Color = ArrowSettings.ArrowColor
+        arrow.lines[i].Visible = true
+    end
+    arrow.label.Position = edgePos + direction * 15
+    arrow.label.Text = string.format("%dm", math.floor(distance))
+    arrow.label.Color = ArrowSettings.TextColor
+    arrow.label.Visible = true
+end
+game:GetService("RunService").RenderStepped:Connect(function()
+    if not ArrowSettings.Enabled then
+        -- Скрыть все стрелки, если выключено
+        for _, arrow in pairs(arrows) do
+            for _, line in pairs(arrow.lines) do
+                line.Visible = false
+            end
+            arrow.label.Visible = false
+        end
+        return
+    end
+    local myChar = LocalPlayer.Character
+    if not myChar then return end
+    local myRoot = myChar:FindFirstChild("HumanoidRootPart")
+    if not myRoot then return end
+    for _, player in pairs(Players:GetPlayers()) do
+        if player == LocalPlayer then continue end
+
+        if not arrows[player] then
+            arrows[player] = createArrow()
+        end
+        local targetChar = player.Character
+        if not targetChar then
+            for _, line in pairs(arrows[player].lines) do line.Visible = false end
+            arrows[player].label.Visible = false
+            continue
+        end
+        local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
+        if not targetRoot then
+            for _, line in pairs(arrows[player].lines) do line.Visible = false end
+            arrows[player].label.Visible = false
+            continue
+        end
+        local distance = (targetRoot.Position - myRoot.Position).Magnitude
+        if distance > ArrowSettings.MaxDistance then
+            for _, line in pairs(arrows[player].lines) do line.Visible = false end
+            arrows[player].label.Visible = false
+            continue
+        end
+        local screenPos, onScreen = Camera:WorldToViewportPoint(targetRoot.Position)
+        screenPos = Vector2.new(screenPos.X, screenPos.Y)
+        if onScreen then
+            local center = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y/2)
+            local dir = (screenPos - center).Unit
+            screenPos = center + dir * ArrowSettings.CircleRadius
+        end
+        updateArrow(arrows[player], screenPos, distance)
+    end
+end)
+local toggle = cameraSector.element('Toggle', 'Arrows', false, function(v)
+    ArrowSettings.Enabled = v.Toggle
+end)
+toggle:add_color({Color = ArrowSettings.ArrowColor}, nil, function(colorValue)
+    ArrowSettings.ArrowColor = colorValue.Color
+    ArrowSettings.TextColor = colorValue.Color
+end)
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+local gui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
+gui.ResetOnSpawn = false
+local bar = Instance.new("Frame", gui)
+bar.Position = UDim2.new(0.5, -100, 0.60, 0)  -- положение немного ниже верхнего края
+bar.Size = UDim2.new(0, 200, 0, 10)
+bar.BackgroundColor3 = Color3.new(0, 0, 0)
+bar.Visible = false  -- по умолчанию скрыта
+local fill = Instance.new("Frame", bar)
+fill.BackgroundColor3 = Color3.new(0, 1, 0)  -- зелёный цвет
+fill.Size = UDim2.new(0, 0, 1, 0)
+local running = false
+local function startFilling()
+    while running do
+        fill.Size = UDim2.new(0, 0, 1, 0)
+        for i = 0, 1, 0.02 do
+            if not running then return end
+            fill.Size = UDim2.new(i, 0, 1, 0)
+            wait(0.01)
+        end
+        wait(5)
+    end
+end
+cameraSector.element('Toggle', 'Kick protection', false, function(v)
+    running = v.Toggle
+    bar.Visible = running
+    if running then
+        coroutine.wrap(startFilling)()
+    else
+        fill.Size = UDim2.new(0, 0, 1, 0)  -- сброс заполнения
+    end
+end)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local camera = workspace.CurrentCamera
+local localPlayer = Players.LocalPlayer
+local Drawing = Drawing
+local tracerEnabled = false -- переключатель трассы
+local lineColor = Color3.new(1, 1, 1) -- изначально белый цвет
+local lines = {}
+local function getMousePos2D()
+    local mousePos = UserInputService:GetMouseLocation()
+    return Vector2.new(mousePos.X, mousePos.Y)
+end
+local function getPlayerScreenPos(player)
+    if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+        local rootPart = player.Character.HumanoidRootPart
+        local screenPos, onScreen = camera:WorldToViewportPoint(rootPart.Position)
+        if onScreen then
+            return Vector2.new(screenPos.X, screenPos.Y)
+        end
+    end
+    return nil
+end
+local function createLineForPlayer(player)
+    local line = Drawing.new("Line")
+    line.Color = lineColor
+    line.Thickness = 2
+    line.Transparency = 1
+    line.Visible = false
+    lines[player] = line
+end
+local function removeLineForPlayer(player)
+    if lines[player] then
+        lines[player]:Remove()
+        lines[player] = nil
+    end
+end
+for _, player in pairs(Players:GetPlayers()) do
+    if player ~= localPlayer then
+        createLineForPlayer(player)
+    end
+end
+Players.PlayerAdded:Connect(function(player)
+    if player ~= localPlayer then
+        createLineForPlayer(player)
+    end
+end)
+Players.PlayerRemoving:Connect(function(player)
+    removeLineForPlayer(player)
+end)
+local tracerToPlayerToggle = cameraSector.element('Toggle', 'Tracer to Player', false, function(v)
+    tracerEnabled = v.Toggle
+    if not tracerEnabled then
+        for _, line in pairs(lines) do
+            line.Visible = false
+        end
+    end
+end)
+tracerToPlayerToggle:add_color({Color = lineColor}, nil, function(v)
+    lineColor = v.Color
+    for _, line in pairs(lines) do
+        line.Color = lineColor
+    end
+end)
+RunService:BindToRenderStep("DrawLinesToPlayers", Enum.RenderPriority.Camera.Value, function()
+    if not tracerEnabled then return end
+    local mousePos = getMousePos2D()
+    for player, line in pairs(lines) do
+        local screenPos = getPlayerScreenPos(player)
+        if screenPos then
+            line.From = mousePos
+            line.To = screenPos
+            line.Visible = true
+        else
+            line.Visible = false
+        end
+    end
+end)
+
+local aimbotToggle = aimbotSector.element('Toggle', 'Target Player', false, function(v)
+end)
+local aimbotToggle = aimbotSector.element('Toggle', 'Team check', false, function(v)
+end)
+local aimbotToggle = aimbotSector.element('Toggle', 'Target enemy', false, function(v)
+end)
+
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- Настройки
+_G.SpinBot = false
+_G.Speed = 50 -- Скорость вращения (градусов в сек)
+
+-- Элемент Toggle для SpinBot
+local spinBotToggle = aaSectorBasic.element('Toggle', 'SpinBot', false, function(v)
+    _G.SpinBot = v.Toggle
+    print("SpinBot:", _G.SpinBot)
+end)
+
+-- Основной цикл
+RunService.RenderStepped:Connect(function()
+    local character = LocalPlayer.Character
+    if character and character:FindFirstChild("Humanoid") and character:FindFirstChild("HumanoidRootPart") then
+        if character.Humanoid.Health > 0 then
+            if _G.SpinBot then
+                character.Humanoid.AutoRotate = false
+                character.HumanoidRootPart.CFrame *= CFrame.Angles(0, math.rad(_G.Speed or 50), 0)
+            else
+                character.Humanoid.AutoRotate = true
+            end
+        end
+    end
+end)
+
+
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- Настройки
+local thirdPerson = false
+local thirdPersonDistance = 10
+local fov = 80
+
+-- Создаём кнопку (Toggle) через функцию element, НЕ через двоеточие
+local thirdPersonToggle = aaSectorBasic.element('Toggle', 'Third Person', thirdPerson, function(v)
+    thirdPerson = v.Toggle
+    print("Third Person toggled:", thirdPerson)
+end)
+
+-- Обновление камеры каждую итерацию
+RunService.RenderStepped:Connect(function()
+    Camera.FieldOfView = fov
+
+    if thirdPerson then
+        LocalPlayer.CameraMinZoomDistance = thirdPersonDistance
+        LocalPlayer.CameraMaxZoomDistance = thirdPersonDistance
+        if workspace:FindFirstChild("ThirdPerson") then
+            workspace.ThirdPerson.Value = true
+        end
+    else
+        LocalPlayer.CameraMinZoomDistance = 0
+        LocalPlayer.CameraMaxZoomDistance = 0
+        if workspace:FindFirstChild("ThirdPerson") then
+            workspace.ThirdPerson.Value = false
+        end
+    end
+end)
+
+
+local player = game.Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local mouse = player:GetMouse()
+local RunService = game:GetService("RunService")
+local gui = Instance.new("ScreenGui")
+gui.Name = "CursorCrosshair"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.Parent = playerGui
+gui.Enabled = false
+local lineLength = 18
+local lineThickness = 2
+local offset = 10
+local currentColor = Color3.fromRGB(255, 255, 255)
+local crosshair = Instance.new("Frame")
+crosshair.Size = UDim2.new(0, 0, 0, 0)
+crosshair.AnchorPoint = Vector2.new(0.5, 0.5)
+crosshair.Position = UDim2.new(0.5, 0, 0.5, 8)
+crosshair.BackgroundTransparency = 1
+crosshair.Parent = gui
+local dot = Instance.new("Frame")
+dot.Size = UDim2.new(0, 3, 0, 3)
+dot.Position = UDim2.new(0.5, 0, 0.5, 0)
+dot.AnchorPoint = Vector2.new(0.5, 0.5)
+dot.BackgroundColor3 = currentColor
+dot.BorderSizePixel = 0
+dot.Parent = crosshair
+local label = Instance.new("TextLabel")
+label.Size = UDim2.new(0, 200, 0, 20)
+label.Position = UDim2.new(0.5, 0, 0.5, 30)
+label.AnchorPoint = Vector2.new(0.5, 0)
+label.BackgroundTransparency = 1
+label.Text = "SeaByte.dev"
+label.Font = Enum.Font.Code
+label.TextSize = 18
+label.TextColor3 = Color3.fromRGB(255, 255, 255)
+label.TextStrokeTransparency = 0.2
+label.Parent = crosshair
+local function createLine(angleDeg)
+  local container = Instance.new("Frame")
+  container.Size = UDim2.new(0, 0, 0, 0)
+  container.Position = UDim2.new(0.5, 0, 0.5, 0)
+  container.AnchorPoint = Vector2.new(0.5, 0.5)
+  container.BackgroundTransparency = 1
+  container.Parent = crosshair
+  local line = Instance.new("Frame")
+  line.Size = UDim2.new(0, lineThickness, 0, lineLength)
+  line.Position = UDim2.new(0.5, 0, 0, -offset)
+  line.AnchorPoint = Vector2.new(0.5, 1)
+  line.BackgroundColor3 = currentColor
+  line.BorderSizePixel = 0
+  line.Parent = container
+  return container
+end
+local lines = {
+  createLine(0),
+  createLine(90),
+  createLine(180),
+  createLine(270)
+}
+local function updateCrosshairColor(newColor)
+  currentColor = newColor
+  dot.BackgroundColor3 = currentColor
+  for _, container in ipairs(lines) do
+    for _, child in ipairs(container:GetChildren()) do
+      if child:IsA("Frame") then
+        child.BackgroundColor3 = currentColor
+      end
+    end
+  end
+end
+local rotation = 0
+RunService.RenderStepped:Connect(function(dt)
+  if not gui.Enabled then return end
+  local mouseX = mouse.X
+  local mouseY = mouse.Y
+  crosshair.Position = UDim2.new(0, mouseX, 0, mouseY + 60)
+  rotation = (rotation + dt * 60) % 360
+  for i, container in ipairs(lines) do
+    container.Rotation = rotation + ((i - 1) * 90)
+  end
+end)
+local croshairToggle = aaSectorSettings2.element('Toggle', 'Croshair', false, function(v)
+  if v.Toggle then
+    print("Croshair включен")
+    gui.Enabled = true
+  else
+    print("Croshair выключен")
+    gui.Enabled = false
+  end
+end)
+croshairToggle:add_color({Color = currentColor}, nil, function(v)
+  currentColor = v.Color
+  updateCrosshairColor(currentColor)
+end)
+local Lighting = game:GetService("Lighting")
+local Socolo = Lighting:FindFirstChildOfClass("Sky")
+if not Socolo then
+    Socolo = Instance.new("Sky")
+    Socolo.Name = "Sky"
+    Socolo.Parent = Lighting
+end
+local skyEnabled = false
+local currentTheme = "Galaxy"
+local function applySky(theme)
+    if not skyEnabled then return end
+    print("Applying theme:", theme)
+    local function setSky(bk, dn, ft, lf, rt, up)
+        Socolo.SkyboxBk = bk
+        Socolo.SkyboxDn = dn
+        Socolo.SkyboxFt = ft
+        Socolo.SkyboxLf = lf
+        Socolo.SkyboxRt = rt
+        Socolo.SkyboxUp = up
+    end
+    Socolo.StarCount = 0
+    if theme == "Sponge Bob" then
+        setSky("http://www.roblox.com/asset/?id=7633178166",
+               "http://www.roblox.com/asset/?id=7633178166",
+               "http://www.roblox.com/asset/?id=7633178166",
+               "http://www.roblox.com/asset/?id=7633178166",
+               "http://www.roblox.com/asset/?id=7633178166",
+               "http://www.roblox.com/asset/?id=7633178166")
+    elseif theme == "Vaporwave" then
+        setSky("rbxassetid://1417494030",
+               "rbxassetid://1417494146",
+               "rbxassetid://1417494253",
+               "rbxassetid://1417494402",
+               "rbxassetid://1417494499",
+               "rbxassetid://1417494643")
+    elseif theme == "Clouds" then
+        setSky("rbxassetid://570557514",
+               "rbxassetid://570557775",
+               "rbxassetid://570557559",
+               "rbxassetid://570557620",
+               "rbxassetid://570557672",
+               "rbxassetid://570557727")
+    elseif theme == "Twilight" then
+        setSky("rbxassetid://264908339",
+               "rbxassetid://264907909",
+               "rbxassetid://264909420",
+               "rbxassetid://264909758",
+               "rbxassetid://264908886",
+               "rbxassetid://264907379")
+    elseif theme == "Chill" then
+        setSky("rbxassetid://5084575798",
+               "rbxassetid://5084575916",
+               "rbxassetid://5103949679",
+               "rbxassetid://5103948542",
+               "rbxassetid://5103948784",
+               "rbxassetid://5084576400")
+    elseif theme == "Minecraft" then
+        setSky("rbxassetid://1876545003",
+               "rbxassetid://1876544331",
+               "rbxassetid://1876542941",
+               "rbxassetid://1876543392",
+               "rbxassetid://1876543764",
+               "rbxassetid://1876544642")
+    elseif theme == "Among Us" then
+        setSky("rbxassetid://5752463190",
+               "rbxassetid://5872485020",
+               "rbxassetid://5752463190",
+               "rbxassetid://5752463190",
+               "rbxassetid://5752463190",
+               "rbxassetid://5752463190")
+    elseif theme == "Redshift" then
+        setSky("rbxassetid://401664839",
+               "rbxassetid://401664862",
+               "rbxassetid://401664960",
+               "rbxassetid://401664881",
+               "rbxassetid://401664901",
+               "rbxassetid://401664936")
+    elseif theme == "Aesthetic Night" then
+        setSky("rbxassetid://1045964490",
+               "rbxassetid://1045964368",
+               "rbxassetid://1045964655",
+               "rbxassetid://1045964655",
+               "rbxassetid://1045964655",
+               "rbxassetid://1045962969")
+    elseif theme == "Neptune" then
+        setSky("rbxassetid://218955819",
+               "rbxassetid://218953419",
+               "rbxassetid://218954524",
+               "rbxassetid://218958493",
+               "rbxassetid://218957134",
+               "rbxassetid://218950090")
+        Socolo.StarCount = 5000
+    elseif theme == "Galaxy" then
+        setSky("http://www.roblox.com/asset/?id=159454299",
+               "http://www.roblox.com/asset/?id=159454296",
+               "http://www.roblox.com/asset/?id=159454293",
+               "http://www.roblox.com/asset/?id=159454286",
+               "http://www.roblox.com/asset/?id=159454300",
+               "http://www.roblox.com/asset/?id=159454288")
+        Socolo.StarCount = 5000
+    end
+end
+local skyToggle = aaSectorSettings2.element('Toggle', 'Enable Skybox', false, function(v)
+    skyEnabled = v.Toggle
+    if skyEnabled then
+        applySky(currentTheme)
+    end
+end)
+local dropdown = aaSectorSettings2.element('Dropdown', 'Skybox Theme', {
+    options = {
+        'Galaxy',
+        'Minecraft',
+        'Among Us',
+        'Twilight',
+        'Sponge Bob',
+        'Vaporwave',
+        'Clouds',
+        'Redshift',
+        'Aesthetic Night',
+        'Neptune',
+        'Chill',
+    }
+}, function(v)
+    currentTheme = v.Dropdown
+    applySky(currentTheme)
+end)
+    local Players = game:GetService("Players")
+local Debris = game:GetService("Debris")
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+local hitSounds = {
+    ["Steve"] = "rbxassetid://4965083997",
+    ["CS:GO"] = "rbxassetid://6937353691",
+    ["TF2 Critical"] = "rbxassetid://296102734",
+    ["Call of Duty"] = "rbxassetid://5952120301",
+    ["Gamesense"] = "rbxassetid://4817809188",
+    ["Among Us"] = "rbxassetid://5700183626",
+    ["Minecraft"] = "rbxassetid://4018616850",
+    ["Mario"] = "rbxassetid://2815207981",
+    ["Rust"] = "rbxassetid://1255040462",
+    ["Bamboo"] = "rbxassetid://3769434519",
+    ["TF2"] = "rbxassetid://86186041171193",
+}
+local soundEnabled = false
+local selectedSound = "Rust"
+local function playHitSound()
+    if not soundEnabled then return end
+    local soundId = hitSounds[selectedSound]
+    if not soundId then return end
+    local sound = Instance.new("Sound")
+    sound.SoundId = soundId
+    sound.Volume = 3
+    sound.PlaybackSpeed = 1.2
+    sound.Parent = workspace
+    sound:Play()
+    Debris:AddItem(sound, sound.TimeLength + 1)
+end
+mouse.Button1Down:Connect(function()
+    local character = player.Character
+    if not character then return end
+    local head = character:FindFirstChild("Head")
+    if not head then return end
+    local origin = head.Position
+    local direction = (mouse.Hit.Position - origin).Unit * 10000 -- Очень большой луч, чтобы не ограничивать дальность
+    local raycastParams = RaycastParams.new()
+    raycastParams.FilterDescendantsInstances = {character}
+    raycastParams.FilterType = Enum.RaycastFilterType.Blacklist
+    local result = workspace:Raycast(origin, direction, raycastParams)
+    if result and result.Instance then
+        local hitPart = result.Instance
+        local hitModel = hitPart:FindFirstAncestorOfClass("Model")
+
+        if hitModel and hitModel:FindFirstChild("Humanoid") and hitModel ~= character then
+            print("Попадание в: " .. hitModel.Name)
+            playHitSound()
+        end
+    end
+end)
+local toggleHitSound = aaSectorSettings2.element('Toggle', 'Enable Hit Sound', false, function(v)
+    soundEnabled = v.Toggle
+end)
+local dropdownHitSound = aaSectorSettings2.element('Dropdown', 'Select Hit Sound', {
+    options = (function()
+        local list = {}
+        for name in pairs(hitSounds) do
+            table.insert(list, name)
+        end
+        return list
+    end)()
+}, function(v)
+    selectedSound = v.Dropdown
+end)
+
+local RunService = game:GetService("RunService")
+
+_G.GunsChams = false
+_G.ChamsColor = Color3.fromRGB(255, 255, 255) -- цвет по умолчанию
+
+-- Кнопка включения/выключения
+local toggleGuns = aaSectorSettings2.element('Toggle', 'Toggle Guns Effect', false, function(val)
+    _G.GunsChams = val
+    print("GunsChams:", val)
+end)
+
+-- Палитра цвета рядом с кнопкой
+local customColor = _G.ChamsColor
+toggleGuns:add_color({Color = customColor}, nil, function(v)
+    _G.ChamsColor = v.Color
+    print("GunsChams Color:", _G.ChamsColor)
+end)
+
+-- Главный цикл
+RunService.RenderStepped:Connect(function()
+    for _, item in ipairs(workspace.Camera:GetChildren()) do
+        if item:IsA("Model") and item.Name == "Arms" then
+            for _, part in ipairs(item:GetChildren()) do
+                if part:IsA("MeshPart") or part:IsA("BasePart") then
+                    if _G.GunsChams then
+                        part.Color = _G.ChamsColor
+                        part.Material = Enum.Material.ForceField
+                    else
+                        part.Color = Color3.fromRGB(200, 200, 200)
+                        part.Material = Enum.Material.Plastic
+                    end
+                end
+            end
+        end
+    end
+end)
+
+
+local RunService = game:GetService("RunService")
+
+_G.ArmsChams = false
+_G.ArmsChamsColor = Color3.fromRGB(255, 255, 255) -- цвет по умолчанию
+
+-- Кнопка включения/выключения
+local toggleArms = aaSectorSettings2.element('Toggle', 'Toggle Arms Effect', false, function(val)
+    _G.ArmsChams = val
+    print("ArmsChams:", val)
+end)
+
+-- Палитра цвета рядом с кнопкой
+local customArmsColor = _G.ArmsChamsColor
+toggleArms:add_color({Color = customArmsColor}, nil, function(v)
+    _G.ArmsChamsColor = v.Color
+    print("ArmsChams Color:", _G.ArmsChamsColor)
+end)
+
+-- Главный цикл
+RunService.RenderStepped:Connect(function()
+    for _, item in ipairs(workspace.Camera:GetChildren()) do
+        if item:IsA("Model") and item.Name == "Arms" then
+            for _, part in ipairs(item:GetChildren()) do
+                if part:IsA("Model") and part.Name ~= "AnimSaves" then
+                    for _, armPart in ipairs(part:GetChildren()) do
+                        if armPart:IsA("BasePart") then
+                            if _G.ArmsChams then
+                                armPart.Transparency = 0 -- прозрачность убираем, чтобы цвет был виден
+                                armPart.Color = _G.ArmsChamsColor
+                                for _, inner in ipairs(armPart:GetChildren()) do
+                                    if inner:IsA("BasePart") then
+                                        inner.Material = Enum.Material.ForceField
+                                        inner.Color = _G.ArmsChamsColor
+                                    end
+                                end
+                            else
+                                armPart.Transparency = 0
+                                armPart.Color = Color3.fromRGB(200, 200, 200)
+                                for _, inner in ipairs(armPart:GetChildren()) do
+                                    if inner:IsA("BasePart") then
+                                        inner.Material = Enum.Material.Plastic
+                                        inner.Color = Color3.fromRGB(200, 200, 200)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end)
+
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+-- Глобальные настройки по умолчанию
+_G.Bhop = false
+_G.BhopSpeed = 100
+
+-- Кнопка включения/выключения Bunnyhop
+aaSectorBasic.element('Toggle', 'Bunnyhop', false, function(v)
+    _G.Bhop = v.Toggle
+    print("Bunnyhop toggled:", _G.Bhop)
+end)
+
+-- Слайдер скорости Bunnyhop
+aaSectorBasic.element('Slider', 'Bhop Speed', {default = {min = 10, max = 200, default = 100}}, function(v)
+    _G.BhopSpeed = v.Slider
+    print("Bhop Speed set to:", _G.BhopSpeed)
+end)
+
+-- Основной цикл Bunnyhop
+RunService.RenderStepped:Connect(function()
+    if not _G.Bhop then return end
+
+    local character = LocalPlayer.Character
+    if not character then return end
+
+    local humanoid = character:FindFirstChild("Humanoid")
+    local rootPart = character:FindFirstChild("HumanoidRootPart")
+    if not (humanoid and rootPart) then return end
+
+    local gui = LocalPlayer:FindFirstChild("PlayerGui")
+    local chatVisible = gui and gui:FindFirstChild("GUI") and gui.GUI:FindFirstChild("Main") and gui.GUI.Main:FindFirstChild("GlobalChat") and gui.GUI.Main.GlobalChat.Visible
+
+    if UserInputService:IsKeyDown(Enum.KeyCode.Space) and not chatVisible then
+        humanoid.Jump = true
+
+        local speed = _G.BhopSpeed or 100
+        local dir = Camera.CFrame.LookVector * Vector3.new(1, 0, 1)
+        local move = Vector3.new(0, 0, 0)
+
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += dir end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= dir end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += Vector3.new(-dir.Z, 0, dir.X) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then move += Vector3.new(dir.Z, 0, -dir.X) end
+
+        if move.Magnitude > 0 then
+            move = move.Unit
+            rootPart.Velocity = Vector3.new(move.X * speed, rootPart.Velocity.Y, move.Z * speed)
+        end
+    end
+end)
